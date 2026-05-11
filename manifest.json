@@ -1,0 +1,22 @@
+{
+  "name": "Granada · Guía de Viaje",
+  "short_name": "Granada",
+  "description": "Guía interactiva para explorar Granada a pie",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F8F5F0",
+  "theme_color": "#C0392B",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

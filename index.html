@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <title>Granada · Guía de Viaje</title>
+  <meta name="description" content="Guía interactiva para explorar Granada a pie">
+  <meta name="theme-color" content="#C0392B">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Granada">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="icon" href="icons/icon-192.png">
+
+  <!-- Leaflet -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+
+  <!-- Google Font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --hotel:   #8B1A1A;
+      --main:    #2563EB;
+      --done:    #16A34A;
+      --tapas:   #D97706;
+      --bg:      #F8F5F0;
+      --card:    #FFFFFF;
+      --text:    #1C1917;
+      --muted:   #78716C;
+      --border:  #E7E0D8;
+      --radius:  14px;
+      --shadow:  0 2px 16px rgba(0,0,0,0.10);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      height: 100%; width: 100%;
+      font-family: 'DM Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      overflow: hidden;
+    }
+
+    /* ── LAYOUT ── */
+    #app {
+      display: flex; flex-direction: column;
+      height: 100dvh; height: 100vh;
+      position: relative;
+    }
+
+    /* ── HEADER ── */
+    #header {
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px 10px;
+      z-index: 1000;
+      flex-shrink: 0;
+    }
+    #header-top {
+      display: flex; align-items: center; justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    #header h1 {
+      font-family: 'Playfair Display', serif;
+      font-size: 20px; color: var(--hotel);
+      letter-spacing: 0.02em;
+    }
+    #header h1 span { font-size: 13px; color: var(--muted); display: block; font-family: 'DM Sans', sans-serif; font-weight: 400; }
+
+    #toggle-tapas {
+      background: var(--tapas);
+      color: white; border: none;
+      padding: 6px 12px; border-radius: 20px;
+      font-size: 13px; font-weight: 600;
+      font-family: 'DM Sans', sans-serif;
+      cursor: pointer; white-space: nowrap;
+      transition: opacity .2s;
+    }
+    #toggle-tapas.off { background: var(--border); color: var(--muted); }
+    #toggle-tapas:active { opacity: .75; }
+
+    /* progress bar */
+    #progress-wrap {
+      display: flex; align-items: center; gap: 10px;
+    }
+    #progress-bar-bg {
+      flex: 1; height: 6px;
+      background: var(--border); border-radius: 99px; overflow: hidden;
+    }
+    #progress-bar-fill {
+      height: 100%; background: var(--done);
+      border-radius: 99px;
+      transition: width .4s ease;
+    }
+    #progress-label {
+      font-size: 12px; font-weight: 600;
+      color: var(--done); white-space: nowrap; min-width: 40px; text-align: right;
+    }
+
+    /* ── MAP ── */
+    #map {
+      flex: 1;
+      z-index: 1;
+    }
+
+    /* ── PANEL (bottom sheet) ── */
+    #panel {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      background: var(--card);
+      border-radius: var(--radius) var(--radius) 0 0;
+      box-shadow: 0 -4px 24px rgba(0,0,0,0.12);
+      z-index: 900;
+      transform: translateY(100%);
+      transition: transform .32s cubic-bezier(.4,0,.2,1);
+      max-height: 55vh;
+      display: flex; flex-direction: column;
+    }
+    #panel.open { transform: translateY(0); }
+
+    #panel-drag {
+      width: 40px; height: 4px;
+      background: var(--border); border-radius: 2px;
+      margin: 10px auto 0;
+      flex-shrink: 0;
+    }
+    #panel-content {
+      padding: 12px 20px calc(24px + env(safe-area-inset-bottom));
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    #panel-type-badge {
+      display: inline-block;
+      font-size: 11px; font-weight: 600;
+      padding: 2px 8px; border-radius: 20px;
+      margin-bottom: 6px;
+      letter-spacing: .04em; text-transform: uppercase;
+    }
+    .badge-main  { background: #DBEAFE; color: var(--main); }
+    .badge-done  { background: #DCFCE7; color: var(--done); }
+    .badge-tapas { background: #FEF3C7; color: var(--tapas); }
+    .badge-hotel { background: #FCE4E4; color: var(--hotel); }
+
+    #panel-title {
+      font-family: 'Playfair Display', serif;
+      font-size: 22px; font-weight: 700;
+      line-height: 1.2; margin-bottom: 6px;
+    }
+    #panel-desc {
+      font-size: 14px; color: var(--muted); line-height: 1.55;
+      margin-bottom: 16px;
+    }
+    #panel-day {
+      font-size: 12px; color: var(--muted);
+      margin-bottom: 14px;
+      font-weight: 500;
+    }
+
+    .panel-btn {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 11px 20px; border-radius: 10px;
+      font-size: 14px; font-weight: 600;
+      font-family: 'DM Sans', sans-serif;
+      border: none; cursor: pointer;
+      transition: opacity .15s, transform .1s;
+      text-decoration: none; line-height: 1;
+    }
+    .panel-btn:active { opacity: .8; transform: scale(0.97); }
+
+    #btn-ir {
+      background: var(--main); color: white;
+      margin-right: 10px;
+    }
+    #btn-done {
+      background: var(--done); color: white;
+    }
+    #btn-done.undone {
+      background: white; color: var(--done);
+      border: 2px solid var(--done);
+    }
+
+    #panel-close {
+      position: absolute; top: 14px; right: 16px;
+      background: var(--border); border: none;
+      border-radius: 50%; width: 28px; height: 28px;
+      font-size: 16px; cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      color: var(--muted);
+    }
+
+    /* ── CHECKLIST DRAWER ── */
+    #drawer-toggle {
+      position: absolute;
+      right: 14px; bottom: calc(20px + env(safe-area-inset-bottom));
+      z-index: 810;
+      background: var(--card);
+      border: none; border-radius: 50%;
+      width: 52px; height: 52px;
+      box-shadow: var(--shadow);
+      cursor: pointer;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 22px;
+      transition: transform .2s;
+    }
+    #drawer-toggle:active { transform: scale(0.93); }
+
+    #drawer {
+      position: absolute;
+      bottom: 0; left: 0; right: 0;
+      background: var(--card);
+      border-radius: var(--radius) var(--radius) 0 0;
+      box-shadow: 0 -4px 24px rgba(0,0,0,0.12);
+      z-index: 850;
+      transform: translateY(100%);
+      transition: transform .32s cubic-bezier(.4,0,.2,1);
+      max-height: 72vh;
+      display: flex; flex-direction: column;
+    }
+    #drawer.open { transform: translateY(0); }
+    #drawer-handle { width: 40px; height: 4px; background: var(--border); border-radius: 2px; margin: 10px auto 0; flex-shrink: 0; }
+
+    #drawer-header {
+      padding: 10px 20px 8px;
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    #drawer-header h2 {
+      font-family: 'Playfair Display', serif;
+      font-size: 17px;
+    }
+
+    #drawer-list {
+      overflow-y: auto; flex: 1;
+      padding: 8px 0 calc(20px + env(safe-area-inset-bottom));
+    }
+
+    .drawer-section {
+      padding: 10px 20px 2px;
+      font-size: 11px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: .08em;
+      color: var(--muted);
+    }
+
+    .drawer-item {
+      display: flex; align-items: center;
+      padding: 11px 20px; gap: 12px;
+      cursor: pointer;
+      transition: background .12s;
+    }
+    .drawer-item:active { background: var(--bg); }
+
+    .drawer-dot {
+      width: 10px; height: 10px;
+      border-radius: 50%; flex-shrink: 0;
+    }
+    .dot-main  { background: var(--main); }
+    .dot-done  { background: var(--done); }
+    .dot-tapas { background: var(--tapas); }
+    .dot-hotel { background: var(--hotel); }
+
+    .drawer-item-name {
+      flex: 1; font-size: 14px; font-weight: 500;
+    }
+    .drawer-item-name.done-text { text-decoration: line-through; color: var(--muted); }
+    .drawer-num {
+      font-size: 12px; color: var(--muted);
+      font-weight: 600; min-width: 20px; text-align: right;
+    }
+
+    /* Leaflet custom icons */
+    .pin-label {
+      background: none; border: none;
+    }
+
+    /* overlay when drawer open */
+    #overlay {
+      position: absolute; inset: 0;
+      background: rgba(0,0,0,0.3);
+      z-index: 800;
+      display: none;
+    }
+    #overlay.on { display: block; }
+  </style>
+</head>
+<body>
+<div id="app">
+  <div id="header">
+    <div id="header-top">
+      <h1>Granada <span>Guía de Viaje</span></h1>
+      <button id="toggle-tapas">🍺 Tapas: ON</button>
+    </div>
+    <div id="progress-wrap">
+      <div id="progress-bar-bg">
+        <div id="progress-bar-fill" style="width:0%"></div>
+      </div>
+      <span id="progress-label">0 / 6</span>
+    </div>
+  </div>
+
+  <div id="map"></div>
+
+  <div id="overlay"></div>
+
+  <!-- Bottom panel (place detail) -->
+  <div id="panel">
+    <div id="panel-drag"></div>
+    <button id="panel-close">✕</button>
+    <div id="panel-content">
+      <div id="panel-type-badge" class="badge-main">Checkpoint</div>
+      <div id="panel-title">Nombre</div>
+      <div id="panel-day"></div>
+      <div id="panel-desc">Descripción</div>
+      <a id="btn-ir" class="panel-btn" target="_blank" rel="noopener">🗺 Cómo llegar</a>
+      <button id="btn-done" class="panel-btn">✓ Marcar como hecho</button>
+    </div>
+  </div>
+
+  <!-- Checklist drawer -->
+  <button id="drawer-toggle" title="Lista de lugares">☰</button>
+  <div id="drawer">
+    <div id="drawer-handle"></div>
+    <div id="drawer-header">
+      <h2>📍 Lista de Lugares</h2>
+    </div>
+    <div id="drawer-list"></div>
+  </div>
+</div>
+
+<script>
+// ── DATA ──────────────────────────────────────────────────────────
+const HOTEL = {
+  id: 'hotel',
+  name: 'Hotel Granada Centro',
+  address: 'Navarrete 7, Granada',
+  desc: 'Tu base para explorar Granada.',
+  lat: 37.18109, lng: -3.60081,
+  type: 'hotel',
+  mapsUrl: 'https://www.google.com/maps/dir/?api=1&destination=Hotel+Granada+Centro+Navarrete+7+Granada'
+};
+
+// Ruta optimizada caminando desde el hotel:
+// Hotel (centro) → Catedral → Capilla Real (adyacente) → Albaicín →
+// Mirador San Nicolás (alto Albaicín) → Sacromonte (bajada) [DÍA 1]
+// → La Alhambra y Generalife [DÍA 2]
+
+const CHECKPOINTS = [
+  {
+    id: 'catedral',
+    num: 1,
+    name: 'Catedral de Granada',
+    day: 'Día 1 · Mañana',
+    desc: 'Una de las grandes obras del Renacimiento español, en el corazón del centro histórico.',
+    lat: 37.17600, lng: -3.59930,
+    mapsUrl: 'https://www.google.com/maps/dir/?api=1&destination=Catedral+de+Granada+Spain'
+  },
+  {
+    id: 'capilla',
+    num: 2,
+    name: 'Capilla Real',
+    day: 'Día 1 · Mañana',
+    desc: 'Donde descansan los Reyes Católicos. Junto a la Catedral, fácil de visitar seguido.',
+    lat: 37.17660, lng: -3.59880,
+    mapsUrl: 'https://www.google.com/maps/dir/?api=1&destination=Capilla+Real+Granada+Spain'
+  },
+  {
+    id: 'albaicin',
+    num: 3,
+    name: 'Barrio del Albaicín',
+    day: 'Día 1 · Tarde',
+    desc: 'Antiguo barrio árabe con calles estrechas, casas blancas y vistas de la Alhambra.',
+    lat: 37.18080, lng: -3.59380,
+    mapsUrl: 'https://www.google.com/maps/dir/?api=1&destination=Albaicin+Granada+Spain'
+  },
+  {
+    id: 'sannicolas',
+    num: 4,
+    name: 'Mirador de San Nicolás',
+    day: 'Día 1 · Atardecer',
+    desc: 'El mejor punto panorámico de Granada. La Alhambra con Sierra Nevada al fondo. Ideal al atardecer.',
+    lat: 37.18050, lng: -3.59190,
+    mapsUrl: 'https://www.google.com/maps/dir/?api=1&destination=Mirador+de+San+Nicolas+Granada+Spain'
+  },
+  {
+    id: 'sacromonte',
+    num: 5,
+    name: 'Sacromonte',
+    day: 'Día 1 · Noche',
+    desc: 'Barrio de cuevas y flamenco tradicional. Perfecto para cerrar el día bajando desde San Nicolás.',
+    lat: 37.18200, lng: -3.58510,
+    mapsUrl: 'https://www.google.com/maps/dir/?api=1&destination=Sacromonte+Granada+Spain'
+  },
+  {
+    id: 'alhambra',
+    num: 6,
+    name: 'La Alhambra y Generalife',
+    day: 'Día 2 · Mañana',
+    desc: 'El monumento más emblemático de Granada. Reserva entradas con antelación.',
+    lat: 37.17600, lng: -3.58810,
+    mapsUrl: 'https://www.google.com/maps/dir/?api=1&destination=La+Alhambra+Granada+Spain'
+  }
+];
+
+const TAPAS = [
+  {
+    id: 'diamantes',
+    name: 'Bar Los Diamantes',
+    desc: 'Famoso por sus tapas de pescado y marisco. Excelente ambiente y ubicación céntrica.',
+    lat: 37.17610, lng: -3.59960,
+    mapsUrl: 'https://www.google.com/maps/dir/?api=1&destination=Bar+Los+Diamantes+Granada+Spain'
+  },
+  {
+    id: 'castaneda',
+    name: 'Bodegas Castañeda',
+    desc: 'Taberna tradicional granadina con gran variedad de tapas y vinos locales.',
+    lat: 37.17680, lng: -3.59980,
+    mapsUrl: 'https://www.google.com/maps/dir/?api=1&destination=Bodegas+Castañeda+Granada+Spain'
+  }
+];
+
+// ── STATE ─────────────────────────────────────────────────────────
+const LS_KEY = 'granada_done_v1';
+let done = new Set(JSON.parse(localStorage.getItem(LS_KEY) || '[]'));
+let tapasVisible = true;
+let activeId = null;
+let drawerOpen = false;
+const markers = {};
+
+function saveDone() {
+  localStorage.setItem(LS_KEY, JSON.stringify([...done]));
+}
+
+// ── MAP SETUP ─────────────────────────────────────────────────────
+const map = L.map('map', {
+  center: [37.1775, -3.593],
+  zoom: 14,
+  zoomControl: false
+});
+
+L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+  attribution: '© <a href="https://www.openstreetmap.org/copyright">OSM</a> © <a href="https://carto.com/">CARTO</a>',
+  subdomains: 'abcd', maxZoom: 19
+}).addTo(map);
+
+L.control.zoom({ position: 'topright' }).addTo(map);
+
+// ── ICONS ─────────────────────────────────────────────────────────
+function makeIcon(color, label, size = 32) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 42" width="${size}" height="${Math.round(size*1.3)}">
+    <path d="M16 0C9.373 0 4 5.373 4 12c0 9 12 26 12 26S28 21 28 12C28 5.373 22.627 0 16 0z"
+      fill="${color}" stroke="white" stroke-width="2"/>
+    <text x="16" y="16" text-anchor="middle" dominant-baseline="middle"
+      font-family="DM Sans,Arial" font-weight="700" font-size="13" fill="white">${label}</text>
+  </svg>`;
+  return L.divIcon({
+    html: svg,
+    className: 'pin-label',
+    iconSize: [size, Math.round(size*1.3)],
+    iconAnchor: [size/2, Math.round(size*1.3)],
+    popupAnchor: [0, -Math.round(size*1.3)]
+  });
+}
+
+function makeHotelIcon() {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 38 48" width="38" height="48">
+    <path d="M19 0C10.716 0 4 6.716 4 15c0 11 15 33 15 33S34 26 34 15C34 6.716 27.284 0 19 0z"
+      fill="#8B1A1A" stroke="white" stroke-width="2"/>
+    <text x="19" y="17" text-anchor="middle" dominant-baseline="middle"
+      font-family="Arial" font-size="16" fill="white">🏨</text>
+  </svg>`;
+  return L.divIcon({
+    html: svg,
+    className: 'pin-label',
+    iconSize: [38, 48],
+    iconAnchor: [19, 48],
+    popupAnchor: [0, -48]
+  });
+}
+
+function cpIcon(cp) {
+  const isDone = done.has(cp.id);
+  return makeIcon(isDone ? '#16A34A' : '#2563EB', String(cp.num));
+}
+
+function tapasIcon() {
+  return makeIcon('#D97706', '🍺', 28);
+}
+
+// ── PLACE PANEL ───────────────────────────────────────────────────
+const panel      = document.getElementById('panel');
+const panelBadge = document.getElementById('panel-type-badge');
+const panelTitle = document.getElementById('panel-title');
+const panelDay   = document.getElementById('panel-day');
+const panelDesc  = document.getElementById('panel-desc');
+const btnIr      = document.getElementById('btn-ir');
+const btnDone    = document.getElementById('btn-done');
+
+function openPanel(place) {
+  if (drawerOpen) closeDrawer();
+  activeId = place.id;
+
+  if (place.type === 'hotel') {
+    panelBadge.textContent = '🏨 Hotel';
+    panelBadge.className = 'badge-hotel';
+    panelDay.textContent = '';
+    btnDone.style.display = 'none';
+  } else if (place.tapas) {
+    panelBadge.textContent = '🍺 Tapas';
+    panelBadge.className = 'badge-tapas';
+    panelDay.textContent = '';
+    btnDone.style.display = 'none';
+  } else {
+    const isDone = done.has(place.id);
+    panelBadge.textContent = isDone ? '✓ Completado' : `Checkpoint ${place.num}`;
+    panelBadge.className = isDone ? 'badge-done' : 'badge-main';
+    panelDay.textContent = place.day || '';
+    btnDone.style.display = 'inline-flex';
+    btnDone.textContent = isDone ? '↩ Desmarcar' : '✓ Marcar como hecho';
+    btnDone.className = 'panel-btn ' + (isDone ? 'undone' : '');
+  }
+
+  panelTitle.textContent = place.name;
+  panelDesc.textContent  = place.desc || place.address || '';
+  btnIr.href = place.mapsUrl;
+
+  panel.classList.add('open');
+  document.getElementById('drawer-toggle').style.display = 'none';
+}
+
+document.getElementById('panel-close').onclick = () => {
+  panel.classList.remove('open');
+  activeId = null;
+  document.getElementById('drawer-toggle').style.display = 'flex';
+};
+
+btnDone.onclick = () => {
+  if (!activeId) return;
+  const cp = CHECKPOINTS.find(c => c.id === activeId);
+  if (!cp) return;
+  if (done.has(activeId)) {
+    done.delete(activeId);
+  } else {
+    done.add(activeId);
+  }
+  saveDone();
+  updateMarker(cp);
+  updateProgress();
+  renderDrawer();
+  openPanel(cp); // refresh panel state
+};
+
+// ── ADD MARKERS ───────────────────────────────────────────────────
+function addMarker(place) {
+  let icon;
+  if (place.type === 'hotel') icon = makeHotelIcon();
+  else if (place.tapas)       icon = tapasIcon();
+  else                        icon = cpIcon(place);
+
+  const m = L.marker([place.lat, place.lng], { icon }).addTo(map);
+  m.on('click', () => openPanel(place));
+  markers[place.id] = m;
+}
+
+function updateMarker(cp) {
+  const m = markers[cp.id];
+  if (m) m.setIcon(cpIcon(cp));
+}
+
+// Hotel
+addMarker(HOTEL);
+
+// Checkpoints
+CHECKPOINTS.forEach(cp => addMarker(cp));
+
+// Tapas (tagged)
+TAPAS.forEach(t => { t.tapas = true; addMarker(t); });
+
+// ── TAPAS TOGGLE ──────────────────────────────────────────────────
+const toggleTapasBtn = document.getElementById('toggle-tapas');
+toggleTapasBtn.onclick = () => {
+  tapasVisible = !tapasVisible;
+  TAPAS.forEach(t => {
+    const m = markers[t.id];
+    if (tapasVisible) m.addTo(map);
+    else map.removeLayer(m);
+  });
+  toggleTapasBtn.textContent = tapasVisible ? '🍺 Tapas: ON' : '🍺 Tapas: OFF';
+  toggleTapasBtn.className = tapasVisible ? '' : 'off';
+};
+
+// ── PROGRESS ──────────────────────────────────────────────────────
+function updateProgress() {
+  const total = CHECKPOINTS.length;
+  const count = CHECKPOINTS.filter(c => done.has(c.id)).length;
+  const pct   = Math.round(count / total * 100);
+  document.getElementById('progress-bar-fill').style.width = pct + '%';
+  document.getElementById('progress-label').textContent = count + ' / ' + total;
+}
+updateProgress();
+
+// ── DRAWER ────────────────────────────────────────────────────────
+const drawer       = document.getElementById('drawer');
+const drawerList   = document.getElementById('drawer-list');
+const drawerToggle = document.getElementById('drawer-toggle');
+const overlay      = document.getElementById('overlay');
+
+function renderDrawer() {
+  drawerList.innerHTML = '';
+
+  // Hotel
+  const hotelSection = document.createElement('div');
+  hotelSection.className = 'drawer-section';
+  hotelSection.textContent = 'Hotel';
+  drawerList.appendChild(hotelSection);
+  drawerList.appendChild(makeDrawerItem(HOTEL, 'dot-hotel'));
+
+  // Checkpoints by day
+  const days = [...new Set(CHECKPOINTS.map(c => c.day.split('·')[0].trim()))];
+  days.forEach(day => {
+    const sec = document.createElement('div');
+    sec.className = 'drawer-section';
+    sec.textContent = day;
+    drawerList.appendChild(sec);
+    CHECKPOINTS.filter(c => c.day.startsWith(day)).forEach(cp => {
+      drawerList.appendChild(makeDrawerItem(cp, done.has(cp.id) ? 'dot-done' : 'dot-main', cp.num, done.has(cp.id)));
+    });
+  });
+
+  // Tapas
+  const tapaSec = document.createElement('div');
+  tapaSec.className = 'drawer-section';
+  tapaSec.textContent = 'Tapas (opcionales)';
+  drawerList.appendChild(tapaSec);
+  TAPAS.forEach(t => drawerList.appendChild(makeDrawerItem(t, 'dot-tapas')));
+}
+
+function makeDrawerItem(place, dotClass, num, isDone) {
+  const div = document.createElement('div');
+  div.className = 'drawer-item';
+  div.innerHTML = `
+    <div class="drawer-dot ${dotClass}"></div>
+    <span class="drawer-item-name ${isDone ? 'done-text' : ''}">${place.name}</span>
+    ${num ? `<span class="drawer-num">#${num}</span>` : ''}
+  `;
+  div.onclick = () => {
+    closeDrawer();
+    map.flyTo([place.lat, place.lng], 16, { animate: true, duration: .7 });
+    setTimeout(() => openPanel(place), 600);
+  };
+  return div;
+}
+
+function openDrawer() {
+  drawerOpen = true;
+  panel.classList.remove('open');
+  renderDrawer();
+  drawer.classList.add('open');
+  overlay.classList.add('on');
+  drawerToggle.textContent = '✕';
+}
+
+function closeDrawer() {
+  drawerOpen = false;
+  drawer.classList.remove('open');
+  overlay.classList.remove('on');
+  drawerToggle.textContent = '☰';
+}
+
+drawerToggle.onclick = () => drawerOpen ? closeDrawer() : openDrawer();
+overlay.onclick = () => {
+  closeDrawer();
+  panel.classList.remove('open');
+  document.getElementById('drawer-toggle').style.display = 'flex';
+};
+
+// Initial render
+renderDrawer();
+
+// Fix map size after fonts/layout settle
+setTimeout(() => map.invalidateSize(), 300);
+
+// ── SERVICE WORKER ────────────────────────────────────────────────
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+</script>
+</body>
+</html>
